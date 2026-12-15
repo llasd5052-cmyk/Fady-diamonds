@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>شحن الألعاب</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: Tahoma, Arial, sans-serif; }
+  body { background: #0f1020; color: #fff; min-height: 100vh; }
+  .gear { position: fixed; top: 12px; left: 12px; width: 38px; height: 38px; border-radius: 50%; background: #1b1d3a; border: 1px solid #2d3070; color: #8890c0; font-size: 18px; cursor: pointer; opacity: .55; z-index: 5; }
+  .gear:hover { opacity: 1; }
+  header { text-align: center; padding: 30px 16px 10px; }
+  header h1 { font-size: 28px; color: #7df9ff; }
+  header p { color: #aab; margin-top: 6px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; padding: 18px; max-width: 900px; margin: 0 auto; }
+  .card { background: #1b1d3a; border: 2px solid #2d3070; border-radius: 16px; padding: 18px 10px; text-align: center; cursor: pointer; transition: .2s; }
+  .card:hover { transform: translateY(-4px); border-color: #7df9ff; }
+  .card .big { font-size: 42px; }
+  .card .name { font-size: 20px; font-weight: bold; margin-top: 8px; }
+  .card .amount { font-size: 22px; font-weight: bold; margin: 6px 0; }
+  .card .price { color: #ffd166; font-size: 18px; }
+  .back { display: block; margin: 14px auto 0; background: none; border: 1px solid #44488a; color: #bbc; padding: 8px 18px; border-radius: 10px; cursor: pointer; font-size: 15px; }
+  .title { text-align: center; color: #7df9ff; margin-top: 12px; }
+  .empty { text-align: center; color: #99a; padding: 30px; }
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,.8); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 10; }
+  .box { background: #1b1d3a; border-radius: 16px; padding: 20px; width: 100%; max-width: 440px; max-height: 92vh; overflow: auto; }
+  .box h2 { margin-bottom: 12px; color: #7df9ff; font-size: 20px; }
+  .box h3 { margin: 16px 0 8px; color: #ffd166; font-size: 16px; }
+  .box input { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #44488a; background: #0f1020; color: #fff; margin-bottom: 8px; font-size: 16px; }
+  .box button { padding: 10px 14px; border: 0; border-radius: 8px; cursor: pointer; font-size: 15px; margin: 4px 0 0 6px; }
+  .btn-main { background: #7df9ff; color: #000; }
+  .btn-wa { background: #25d366; color: #fff; width: 100%; margin: 10px 0 0 0 !important; font-size: 17px !important; }
+  .btn-del { background: #ff5c5c; color: #fff; padding: 6px 10px !important; margin: 0 !important; }
+  .btn-close { background: #444; color: #fff; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 10px; }
+  .tabs button { flex: 1; margin: 0 !important; background: #0f1020; color: #bbc; border: 1px solid #44488a; }
+  .tabs button.on { background: #7df9ff; color: #000; }
+  .row { display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #2d3070; gap: 8px; }
+  .game-block { background: #14152c; border-radius: 12px; padding: 10px; margin-bottom: 10px; }
+  .err { color: #ff8080; font-size: 14px; min-height: 18px; margin-bottom: 4px; }
+  .ok { color: #7dff9a; font-size: 14px; min-height: 18px; }
+  .price-line { margin-top: 10px; font-size: 18px; text-align: center; color: #ffd166; }
+  .code-row { display: flex; gap: 6px; }
+  .code-row input { margin-bottom: 0; }
+  .code-row button { margin: 0 !important; white-space: nowrap; }
+</style>
+</head>
+<body>
+
+<button class="gear" id="gear" title="">⚙</button>
+<div id="app"></div>
+<div id="modalHost"></div>
+
+<script>
+  var WHATSAPP = "201207132451";
+  var DEV_CODE = "114477";
+  var KEY = "shop_data_v2";
+
+  function defaults() {
+    return {
+      games: [
+        { name: "ببجي", emoji: "🔫", packages: [] },
+        { name: "فري فاير", emoji: "🔥", packages: [{ amount: 100, price: 55 }] }
+      ],
+      codes: []
+    };
+  }
+  function load() {
+    try { var s = localStorage.getItem(KEY); if (s) return JSON.parse(s); } catch (e) {}
+    return defaults();
+  }
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) {}
+  }
+
+  var data = load();
+  var current = null;
+
+  function $(id) { return document.getElementById(id); }
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function input(type, placeholder, id) {
+    var i = el("input");
+    i.type = type; i.placeholder = placeholder;
+    if (id) i.id = id;
+    return i;
+  }
+  function closeModal() { $("modalHost").innerHTML = ""; }
+  function openModal() {
+    closeModal();
+    var m = el("div", "modal");
+    var b = el("div", "box");
+    m.appendChild(b);
+    $("modalHost").appendChild(m);
+    return b;
+  }
+
+  /* ---------- الصفحة الرئيسية ---------- */
+  function render() {
+    var app = $("app");
+    app.innerHTML = "";
+    if (current === null) home(app); else gamePage(app);
+  }
+
+  function home(app) {
+    var h = el("header");
+    h.appendChild(el("h1", "", "💎 شحن الألعاب 💎"));
+    h.appendChild(el("p", "", "اختار اللعبة وبعدين الباقة"));
+    app.appendChild(h);
+    var grid = el("div", "grid");
+    data.games.forEach(function (g, i) {
+      var c = el("div", "card");
+      c.appendChild(el("div", "big", g.emoji || "🎮"));
+      c.appendChild(el("div", "name", g.name));
+      c.onclick = function () { current = i; render(); };
+      grid.appendChild(c);
+    });
+    app.appendChild(grid);
+  }
+
+  function gamePage(app) {
+    var g = data.games[current];
+    var back = el("button", "back", "← رجوع للألعاب");
+    back.onclick = function () { current = null; render(); };
+    app.appendChild(back);
+    app.appendChild(el("h2", "title", (g.emoji || "") + " " + g.name));
+    if (!g.packages.length) {
+      app.appendChild(el("div", "empty", "لسه مفيش باقات للعبة دي"));
+      return;
+    }
+    var grid = el("div", "grid");
+    g.packages.forEach(function (p, i) {
+      var c = el("div", "card");
+      c.appendChild(el("div", "big", "💎"));
+      c.appendChild(el("div", "amount", p.amount + " جوهرة"));
+      c.appendChild(el("div", "price", p.price + " جنيه"));
+      c.onclick = function () { orderModal(i); };
+      grid.appendChild(c);
+    });
+    app.appendChild(grid);
+  }
+
+  /* ---------- نافذة الطلب ---------- */
+  function orderModal(pi) {
+    var g = data.games[current];
+    var p = g.packages[pi];
+    var method = "id";
+    var applied = null;
+    var box = openModal();
+
+    box.appendChild(el("h2", "", g.name + " - " + p.amount + " جوهرة"));
+
+    var tabs = el("div", "tabs");
+    var bId = el("button", "on", "آي دي");
+    var bAcc = el("button", "", "حساب");
+    tabs.appendChild(bId); tabs.appendChild(bAcc);
+    box.appendChild(tabs);
+
+    var fields = el("div");
+    box.appendChild(fields);
+    function drawFields() {
+      fields.innerHTML = "";
+      if (method === "id") {
+        fields.appendChild(input("text", "اكتب الآي دي بتاعك", "f_id"));
+      } else {
+        fields.appendChild(input("email", "البريد الإلكتروني", "f_email"));
+        fields.appendChild(input("text", "كلمة المرور", "f_pass"));
+      }
+    }
+    bId.onclick = function () { method = "id"; bId.className = "on"; bAcc.className = ""; drawFields(); };
+    bAcc.onclick = function () { method = "account"; bAcc.className = "on"; bId.className = ""; drawFields(); };
+    drawFields();
+
+    box.appendChild(el("h3", "", "كود خصم (لو معاك)"));
+    var cr = el("div", "code-row");
+    var codeIn = input("text", "اكتب الكود");
+    var codeBtn = el("button", "btn-main", "تطبيق");
+    cr.appendChild(codeIn); cr.appendChild(codeBtn);
+    box.appendChild(cr);
+    var codeMsg = el("div", "err");
+    box.appendChild(codeMsg);
+
+    var priceLine = el("div", "price-line");
+    box.appendChild(priceLine);
+    function finalPrice() {
+      var v = applied ? p.price * (1 - applied.percent / 100) : p.price;
+      return Math.round(v * 100) / 100;
+    }
+    function drawPrice() { priceLine.textContent = "السعر: " + finalPrice() + " جنيه"; }
+    drawPrice();
+
+    codeBtn.onclick = function () {
+      var v = codeIn.value.trim().toLowerCase();
+      var found = null;
+      data.codes.forEach(function (c) { if (c.code.toLowerCase() === v) found = c; });
+      if (found) {
+        applied = found;
+        codeMsg.className = "ok";
+        codeMsg.textContent = "تم تطبيق خصم " + found.percent + "%";
+      } else {
+        applied = null;
+        codeMsg.className = "err";
+        codeMsg.textContent = "الكود ده مش صحيح";
+      }
+      drawPrice();
+    };
+
+    var err = el("div", "err");
+    box.appendChild(err);
+
+    var send = el("button", "btn-wa", "ابعت الطلب على الواتس");
+    send.onclick = function () {
+      var lines = ["السلام عليكم، طلب شحن جديد", "اللعبة: " + g.name, "الباقة: " + p.amount + " جوهرة"];
+      if (applied) lines.push("كود الخصم: " + applied.code + " (" + applied.percent + "%)");
+      lines.push("السعر: " + finalPrice() + " جنيه");
+      if (method === "id") {
+        var id = $("f_id").value.trim();
+        if (!id) { err.textContent = "اكتب الآي دي الأول"; return; }
+        lines.push("الطريقة: آي دي");
+        lines.push("الآي دي: " + id);
+      } else {
+        var em = $("f_email").value.trim();
+        var pw = $("f_pass").value.trim();
+        if (!em || !pw) { err.textContent = "اكتب البريد وكلمة المرور"; return; }
+        lines.push("الطريقة: حساب");
+        lines.push("البريد: " + em);
+        lines.push("كلمة المرور: " + pw);
+      }
+      window.open("https://wa.me/" + WHATSAPP + "?text=" + encodeURIComponent(lines.join("\n")), "_blank");
+    };
+    box.appendChild(send);
+
+    var close = el("button", "btn-close", "إغلاق");
+    close.onclick = closeModal;
+    box.appendChild(close);
+  }
+
+  /* ---------- قسم المطورين ---------- */
+  $("gear").onclick = function () {
+    var box = openModal();
+    box.appendChild(el("h2", "", "قسم المطورين"));
+    var inp = input("password", "ادخل الكود");
+    inp.setAttribute("inputmode", "numeric");
+    box.appendChild(inp);
+    var err = el("div", "err");
+    box.appendChild(err);
+    var ok = el("button", "btn-main", "دخول");
+    ok.onclick = function () {
+      if (inp.value === DEV_CODE) devPanel(); else err.textContent = "الكود غلط";
+    };
+    var close = el("button", "btn-close", "إغلاق");
+    close.onclick = closeModal;
+    box.appendChild(ok); box.appendChild(close);
+  };
+
+  function devPanel() {
+    var box = openModal();
+    box.appendChild(el("h2", "", "لوحة المطورين"));
+
+    box.appendChild(el("h3", "", "الألعاب والباقات"));
+    data.games.forEach(function (g, gi) {
+      var blk = el("div", "game-block");
+      var head = el("div", "row");
+      head.appendChild(el("strong", "", (g.emoji || "") + " " + g.name));
+      var dg = el("button", "btn-del", "حذف اللعبة");
+      dg.onclick = function () {
+        if (confirm("متأكد إنك عايز تمسح " + g.name + " بكل باقاتها؟")) {
+          data.games.splice(gi, 1); save(); current = null; render(); devPanel();
+        }
+      };
+      head.appendChild(dg);
+      blk.appendChild(head);
+
+      g.packages.forEach(function (p, pi) {
+        var r = el("div", "row");
+        r.appendChild(el("span", "", p.amount + " جوهرة - " + p.price + " جنيه"));
+        var d = el("button", "btn-del", "حذف");
+        d.onclick = function () { g.packages.splice(pi, 1); save(); render(); devPanel(); };
+        r.appendChild(d);
+        blk.appendChild(r);
+      });
+
+      var a = input("number", "عدد الجواهر");
+      var pr = input("number", "السعر بالجنيه");
+      var add = el("button", "btn-main", "إضافة باقة");
+      add.onclick = function () {
+        var am = parseInt(a.value), pc = parseFloat(pr.value);
+        if (!am || !pc) return;
+        g.packages.push({ amount: am, price: pc });
+        save(); render(); devPanel();
+      };
+      blk.appendChild(a); blk.appendChild(pr); blk.appendChild(add);
+      box.appendChild(blk);
+    });
+
+    box.appendChild(el("h3", "", "إضافة لعبة جديدة"));
+    var gn = input("text", "اسم اللعبة");
+    var ge = input("text", "إيموجي للعبة (اختياري)");
+    var gadd = el("button", "btn-main", "إضافة لعبة");
+    gadd.onclick = function () {
+      var n = gn.value.trim();
+      if (!n) return;
+      data.games.push({ name: n, emoji: ge.value.trim() || "🎮", packages: [] });
+      save(); render(); devPanel();
+    };
+    box.appendChild(gn); box.appendChild(ge); box.appendChild(gadd);
+
+    box.appendChild(el("h3", "", "أكواد الخصم"));
+    if (!data.codes.length) box.appendChild(el("div", "empty", "مفيش أكواد لسه"));
+    data.codes.forEach(function (c, ci) {
+      var r = el("div", "row");
+      r.appendChild(el("span", "", c.code + " - خصم " + c.percent + "%"));
+      var d = el("button", "btn-del", "حذف");
+      d.onclick = function () { data.codes.splice(ci, 1); save(); devPanel(); };
+      r.appendChild(d);
+      box.appendChild(r);
+    });
+    var cn = input("text", "اسم الكود (مثلاً FADI20)");
+    var cp = input("number", "نسبة الخصم % (مثلاً 20)");
+    var cadd = el("button", "btn-main", "إضافة كود");
+    cadd.onclick = function () {
+      var n = cn.value.trim(), pc = parseFloat(cp.value);
+      if (!n || !pc || pc <= 0 || pc > 100) return;
+      data.codes.push({ code: n, percent: pc });
+      save(); devPanel();
+    };
+    box.appendChild(cn); box.appendChild(cp); box.appendChild(cadd);
+
+    var close = el("button", "btn-close", "إغلاق");
+    close.onclick = closeModal;
+    box.appendChild(close);
+  }
+
+  render();
+</script>
+</body>
+</html>
